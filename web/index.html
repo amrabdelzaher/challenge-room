@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#070812" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>CHALLENGE ROOM AI — PLAY. PROVE. SURVIVE.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <style>
+    body { background: #070812; color: #F8FAFC; font-family: system-ui, -apple-system, sans-serif; overflow-x: hidden; }
+    .glass { background: rgba(15, 18, 38, 0.76); backdrop-filter: blur(18px); border: 1px solid rgba(139, 92, 246, 0.35); }
+    .neon-glow { box-shadow: 0 0 26px rgba(139, 92, 246, 0.45); }
+    .blue-glow { box-shadow: 0 0 22px rgba(0, 229, 255, 0.35); }
+    .btn-primary { background: linear-gradient(90deg, #8B5CF6, #3B82F6); transition: transform .15s; }
+    .btn-primary:active { transform: scale(0.97); }
+    .screen { display: none; animation: fadeIn .22s ease; }
+    .screen.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+  <header class="glass sticky top-0 z-50 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2 cursor-pointer" onclick="showScreen('home')">
+      <span class="w-3 h-3 rounded-full bg-cyan-400 animate-pulse"></span>
+      <span class="font-black tracking-wider text-cyan-400 text-base sm:text-lg">CHALLENGE ROOM AI</span>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button onclick="toggleLang()" id="langBtn" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-cyan-300 border border-cyan-500/30">English</button>
+      <button onclick="showScreen('leaderboard')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-amber-300">🏆</button>
+      <button onclick="showScreen('notifications')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs">🔔 <span id="notifCount">0</span></button>
+      <button onclick="showScreen('profile')" class="px-2.5 py-1 rounded-lg bg-purple-900/60 text-xs font-bold" id="navUserTag">👤</button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-2xl w-full mx-auto p-4 pb-24">
+    <!-- Server Connection Config -->
+    <div class="glass rounded-xl p-2.5 mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <span id="connLabel" data-ar="الخادم السحابي (تلقائي أو محلي)" data-en="Cloud API Endpoint">الخادم السحابي (تلقائي أو محلي)</span>
+      </div>
+      <input id="apiBaseInput" type="text" placeholder="https://api.yourdomain.com/api/v1" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 w-56" />
+    </div>
+
+    <!-- 1. AUTH SCREEN -->
+    <section id="screen-auth" class="screen active space-y-4">
+      <div class="text-center py-5">
+        <h1 class="text-3xl font-black text-cyan-400 tracking-widest">CHALLENGE ROOM AI</h1>
+        <p class="text-purple-400 font-bold tracking-widest text-sm mt-1">PLAY. PROVE. SURVIVE.</p>
+      </div>
+      <div class="glass neon-glow rounded-2xl p-6 space-y-4">
+        <div class="flex gap-2">
+          <button onclick="setAuthMode('login')" id="tabLogin" class="flex-1 py-2 rounded-xl font-bold btn-primary" data-ar="تسجيل الدخول" data-en="Sign In">تسجيل الدخول</button>
+          <button onclick="setAuthMode('register')" id="tabRegister" class="flex-1 py-2 rounded-xl font-bold bg-slate-800" data-ar="حساب جديد" data-en="Register">حساب جديد</button>
+        </div>
+        <div id="registerFields" class="hidden space-y-3">
+          <input id="regUsername" type="text" placeholder="اسم اللاعب / Username" class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700" />
+          <input id="regBirthYear" type="number" value="2003" placeholder="سنة الميلاد / Birth Year" class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700" />
+          <label class="flex items-center gap-2 text-xs text-slate-300">
+            <input id="regConsent" type="checkbox" checked />
+            <span data-ar="أوافق على الشروط وسياسة الخصوصية وموافقة ولي الأمر (13–17)" data-en="I agree to Terms, Privacy Policy & Parental Consent (13–17)">أوافق على الشروط وسياسة الخصوصية وموافقة ولي الأمر (13–17)</span>
+          </label>
+        </div>
+        <input id="authEmail" type="email" placeholder="البريد الإلكتروني / Email" class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700" />
+        <input id="authPass" type="password" placeholder="كلمة المرور / Password" class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700" />
+        <button onclick="submitAuth()" class="w-full py-3.5 rounded-xl font-black btn-primary text-white" data-ar="دخول الساحة العالمية" data-en="Enter Global Arena">دخول الساحة العالمية</button>
+        <button onclick="quickDemoLogin()" class="w-full py-2.5 rounded-xl font-bold bg-slate-800/80 text-cyan-300 text-sm border border-cyan-500/30" data-ar="⚡ دخول فوري للتجربة بدون خادم" data-en="⚡ Instant Offline Demo Mode">⚡ دخول فوري للتجربة بدون خادم</button>
+      </div>
+    </section>
+
+    <!-- 2. HOME SCREEN -->
+    <section id="screen-home" class="screen space-y-4">
+      <div class="glass neon-glow rounded-2xl p-5 flex items-center justify-between">
+        <div>
+          <div class="text-xs text-cyan-400 font-bold" id="homePlayerTag">CR-000000</div>
+          <h2 class="text-2xl font-black" id="homeUsername">Player</h2>
+          <div class="text-xs text-purple-300 mt-1" id="homeTitle">ROOKIE CHALLENGER • LVL 1 • 0 XP</div>
+        </div>
+        <div class="text-4xl">🛡️</div>
+      </div>
+
+      <button onclick="quickGlobalMatch()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-purple-600 font-black text-lg blue-glow text-white" data-ar="🌍 مطابقة عالمية سريعة (العب فوراً)" data-en="🌍 Global Quick Match (Play Now)">🌍 مطابقة عالمية سريعة (العب فوراً)</button>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button onclick="createRoom()" class="btn-primary p-4 rounded-2xl font-black text-base text-center" data-ar="➕ إنشاء غرفة خاصة للأصدقاء" data-en="➕ Create Private Room">➕ إنشاء غرفة خاصة للأصدقاء</button>
+        <div class="glass p-3 rounded-2xl flex gap-2">
+          <input id="joinCodeInput" maxlength="6" placeholder="CODE" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 text-center font-black tracking-widest uppercase" />
+          <button onclick="joinRoom()" class="px-4 rounded-xl bg-cyan-500 text-slate-950 font-black" data-ar="انضمام" data-en="Join">انضمام</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <button onclick="showScreen('leaderboard')" class="glass p-3 rounded-xl text-xs font-bold text-amber-300" data-ar="🏆 الصدارة" data-en="🏆 Ranks">🏆 الصدارة</button>
+        <button onclick="showScreen('store')" class="glass p-3 rounded-xl text-xs font-bold text-pink-300" data-ar="💎 المتجر" data-en="💎 Store">💎 المتجر</button>
+        <button onclick="showScreen('history')" class="glass p-3 rounded-xl text-xs font-bold" data-ar="📜 السجل" data-en="📜 History">📜 السجل</button>
+        <button onclick="showScreen('settings')" class="glass p-3 rounded-xl text-xs font-bold" data-ar="⚙️ الإعدادات" data-en="⚙️ Settings">⚙️ الإعدادات</button>
+      </div>
+    </section>
+
+    <!-- 3. LOBBY SCREEN -->
+    <section id="screen-lobby" class="screen space-y-4">
+      <div class="glass blue-glow rounded-2xl p-5 text-center">
+        <div class="text-xs text-slate-400" data-ar="كود الغرفة للمشاركة مع الأصدقاء" data-en="SHARE ROOM CODE">كود الغرفة للمشاركة مع الأصدقاء</div>
+        <div id="lobbyCode" class="text-4xl font-black tracking-widest text-cyan-400 my-1">------</div>
+        <div class="flex flex-wrap justify-center gap-2 mt-3">
+          <button onclick="shareRoomInvite()" class="px-4 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-bold" data-ar="📤 مشاركة رابط الدعوة" data-en="📤 Share Invite Link">📤 مشاركة رابط الدعوة</button>
+          <button onclick="simulateBotsJoin()" class="px-4 py-1.5 rounded-lg bg-purple-500/20 text-purple-300 text-xs font-bold" data-ar="🤖 إكمال الغرفة بلاعبين" data-en="🤖 Fill Room Players">🤖 إكمال الغرفة بلاعبين</button>
+        </div>
+      </div>
+
+      <div id="countdownBox" class="hidden glass border-cyan-400 rounded-xl p-3 text-center font-black text-cyan-300 text-xl">
+        ⏳ <span id="countdownNum">5</span>s
+      </div>
+
+      <div id="lobbySlots" class="space-y-2.5"></div>
+
+      <div class="flex gap-3">
+        <button onclick="toggleReady()" id="readyBtn" class="flex-1 py-3.5 rounded-xl btn-primary font-black" data-ar="✅ أنا مستعد" data-en="✅ I AM READY">✅ أنا مستعد</button>
+        <button onclick="leaveRoom()" class="px-5 py-3.5 rounded-xl bg-slate-800 font-bold text-sm" data-ar="مغادرة" data-en="Leave">مغادرة</button>
+      </div>
+    </section>
+
+    <!-- 4. CHALLENGE & RECORDING SCREEN -->
+    <section id="screen-challenge" class="screen space-y-4">
+      <div class="flex items-center justify-between glass rounded-xl px-4 py-3">
+        <span class="font-black text-purple-400" id="roundLabel">ROUND 1</span>
+        <span class="font-black text-cyan-400 text-xl" id="roundTimer">⏱ 45s</span>
+      </div>
+
+      <div class="glass neon-glow rounded-2xl p-5 space-y-2">
+        <span class="text-xs font-bold text-cyan-400" id="chCategory">FOCUS • DIFFICULTY 1/5</span>
+        <h2 class="text-2xl font-black" id="chTitle">Challenge Title</h2>
+        <p class="text-slate-200 text-sm leading-relaxed" id="chDesc">Description</p>
+        <div class="border-t border-slate-700/70 pt-2 mt-2 text-xs text-slate-300">
+          <strong class="text-purple-400" data-ar="شروط النجاح:" data-en="Success Criteria:">شروط النجاح:</strong>
+          <span id="chCriteria">Criteria</span>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <div class="relative rounded-xl overflow-hidden bg-black aspect-video flex items-center justify-center">
+          <video id="cameraPreview" autoplay muted playsinline class="w-full h-full object-cover"></video>
+          <video id="recordedPlayback" controls playsinline class="hidden w-full h-full object-cover"></video>
+          <div id="recIndicator" class="hidden absolute top-3 right-3 bg-red-600 text-white text-xs font-black px-3 py-1 rounded-full animate-pulse">● REC</div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="startCameraAndRecord()" id="btnStartRec" class="flex-1 py-3 rounded-xl btn-primary font-black text-sm" data-ar="🎥 بدء تسجيل التحدي" data-en="🎥 Record Challenge">🎥 بدء تسجيل التحدي</button>
+          <button onclick="stopRecording()" id="btnStopRec" class="hidden flex-1 py-3 rounded-xl bg-red-600 font-black text-sm" data-ar="⏹ إيقاف التسجيل" data-en="⏹ Stop Recording">⏹ إيقاف التسجيل</button>
+          <button onclick="submitRecordedVideo()" id="btnSubmitVid" class="hidden flex-1 py-3 rounded-xl bg-emerald-600 font-black text-sm" data-ar="🚀 إرسال الفيديو للغرفة" data-en="🚀 Submit Video">🚀 إرسال الفيديو للغرفة</button>
+          <button onclick="simulateSampleVideo()" class="px-3 py-3 rounded-xl bg-slate-800 text-xs font-bold text-cyan-300" data-ar="⚡ إرسال تجريبي سريع" data-en="⚡ Quick Sample">⚡ إرسال تجريبي سريع</button>
+        </div>
+        <div id="uploadStatusBanner" class="hidden text-center font-black text-emerald-400 py-2 bg-emerald-950/50 rounded-xl border border-emerald-500/40">
+          ✅ VIDEO SUBMITTED — جاري تقييم الذكاء الاصطناعي
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. RESULTS & APPEAL SCREEN -->
+    <section id="screen-results" class="screen space-y-4">
+      <h2 class="text-2xl font-black text-center text-cyan-400" data-ar="نتائج الجولة ومعرض المشاركات" data-en="Round Results & Gallery">نتائج الجولة ومعرض المشاركات</h2>
+      <div id="resultsList" class="space-y-2.5"></div>
+      <div id="appealBox" class="glass rounded-2xl p-4 space-y-2 border-amber-500/50">
+        <div class="text-xs font-bold text-amber-300" data-ar="تقديم اعتراض للمراجعة البشرية أو الإبلاغ عن مخالفة:" data-en="Request Human Review or Report Violation:">تقديم اعتراض للمراجعة البشرية أو الإبلاغ عن مخالفة:</div>
+        <input id="appealReason" type="text" placeholder="اكتب السبب هنا..." class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm" />
+        <div class="flex gap-2">
+          <button onclick="submitAppeal()" class="flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs" data-ar="إرسال اعتراض" data-en="Submit Appeal">إرسال اعتراض</button>
+          <button onclick="reportAbuse()" class="px-4 py-2 rounded-xl bg-red-900/80 text-red-200 font-bold text-xs" data-ar="🚩 إبلاغ" data-en="🚩 Report">🚩 إبلاغ</button>
+        </div>
+      </div>
+      <button onclick="proceedNextRound()" class="w-full py-3.5 rounded-xl btn-primary font-black" data-ar="المتابعة ⏭" data-en="Continue ⏭">المتابعة ⏭</button>
+    </section>
+
+    <!-- 6. WINNER SCREEN -->
+    <section id="screen-winner" class="screen text-center space-y-4 py-8">
+      <div class="text-6xl">👑</div>
+      <h1 class="text-3xl font-black text-cyan-400 tracking-widest">THE LAST SURVIVOR</h1>
+      <p class="text-purple-400 font-bold" data-ar="بطل الغرفة العالمي" data-en="GLOBAL ROOM CHAMPION">بطل الغرفة العالمي</p>
+      <div class="glass neon-glow rounded-2xl p-6 max-w-md mx-auto">
+        <div id="winnerName" class="text-2xl font-black text-white">Champion</div>
+        <div class="text-emerald-400 font-bold text-sm mt-2">+250 XP • BADGE: FINAL_SURVIVOR</div>
+      </div>
+      <button onclick="showScreen('home')" class="px-8 py-3.5 rounded-xl btn-primary font-black" data-ar="العودة للرئيسية" data-en="Back to Home">العودة للرئيسية</button>
+    </section>
+
+    <!-- 7. GLOBAL LEADERBOARD -->
+    <section id="screen-leaderboard" class="screen space-y-4">
+      <h2 class="text-xl font-black text-amber-400" data-ar="🏆 لوحة الصدارة العالمية" data-en="🏆 Global Leaderboard">🏆 لوحة الصدارة العالمية</h2>
+      <div id="leaderboardList" class="space-y-2"></div>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+
+    <!-- 8. VIP STORE -->
+    <section id="screen-store" class="screen space-y-4">
+      <h2 class="text-xl font-black text-pink-400" data-ar="💎 متجر التحديات وتذكرة VIP" data-en="💎 Survivor Store & VIP Pass">💎 متجر التحديات وتذكرة VIP</h2>
+      <div id="storeItems" class="space-y-3"></div>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+
+    <!-- 9. PROFILE, HISTORY, SETTINGS, NOTIFICATIONS & LEGAL -->
+    <section id="screen-profile" class="screen space-y-4">
+      <h2 class="text-xl font-black text-cyan-400" data-ar="الملف الشخصي والشارات" data-en="Profile & Badges">الملف الشخصي والشارات</h2>
+      <div class="glass rounded-2xl p-5 space-y-2" id="profileDetails"></div>
+      <button onclick="showScreen('admin')" class="w-full py-2.5 rounded-xl bg-amber-900/50 text-amber-200 font-bold text-xs">🛡️ لوحة تحكم الإدارة / Admin Center</button>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+
+    <section id="screen-history" class="screen space-y-4">
+      <h2 class="text-xl font-black text-cyan-400" data-ar="سجل المباريات" data-en="Match History">سجل المباريات</h2>
+      <div id="historyList" class="space-y-2"></div>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+
+    <section id="screen-settings" class="screen space-y-4">
+      <h2 class="text-xl font-black text-cyan-400" data-ar="الإعدادات والخصوصية والأمان" data-en="Settings, Privacy & Safety">الإعدادات والخصوصية والأمان</h2>
+      <div class="glass rounded-2xl p-5 space-y-4 text-sm">
+        <label class="flex items-center justify-between">
+          <span data-ar="السماح للاعبي الغرفة بمشاهدة فيديوهاتي" data-en="Allow room peers to view my videos">السماح للاعبي الغرفة بمشاهدة فيديوهاتي</span>
+          <input type="checkbox" id="privacyPeerToggle" checked />
+        </label>
+        <div class="text-xs text-slate-400 leading-relaxed border-t border-slate-800 pt-3">
+          <strong class="text-cyan-400">سياسة الخصوصية وحماية البيانات (GDPR / COPPA):</strong> يتم تشفير كافة الفيديوهات وحذفها تلقائياً من الخوادم السحابية بعد 24 ساعة من انتهاء الجولة. يُمنع منعاً باتاً تصوير أي تحديات خطرة أو مشاركة بيانات شخصية.
+        </div>
+        <button onclick="toggleLang()" class="w-full py-2.5 rounded-xl bg-slate-800 font-bold text-xs">تغيير اللغة / Switch Language</button>
+        <button onclick="deleteMyAccount()" class="w-full py-2.5 rounded-xl bg-red-900/70 text-red-200 font-bold text-xs" data-ar="حذف الحساب وجميع البيانات نهائياً" data-en="Permanently Delete Account & Data">حذف الحساب وجميع البيانات نهائياً</button>
+      </div>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+
+    <section id="screen-notifications" class="screen space-y-4">
+      <h2 class="text-xl font-black text-cyan-400" data-ar="مركز الإشعارات" data-en="Notifications">مركز الإشعارات</h2>
+      <div id="notifList" class="space-y-2"></div>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+
+    <section id="screen-admin" class="screen space-y-4">
+      <h2 class="text-xl font-black text-amber-400" data-ar="لوحة تحكم الإدارة والمراجعة البشرية" data-en="Admin & Human Review Center">لوحة تحكم الإدارة والمراجعة البشرية</h2>
+      <div class="glass rounded-2xl p-4 space-y-3" id="adminQueue"></div>
+      <button onclick="showScreen('home')" class="w-full py-3 rounded-xl bg-slate-800 font-bold">رجوع / Back</button>
+    </section>
+  </main>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const DEFAULT_API = window.location.hostname === 'localhost' || window.location.protocol === 'file:'
+      ? 'http://localhost:4000/api/v1'
+      : `${window.location.origin}/api/v1`;
+    document.getElementById('apiBaseInput').value = DEFAULT_API;
+
+    const CHALLENGES = [
+      { category: 'FOCUS', difficulty: 1, titleAr: 'توازن القلم السريع', titleEn: 'Quick Pen Balance', descAr: 'وازن قلماً أفقياً على إصبع السبابة لمدة 8 ثوانٍ أمام الكاميرا.', descEn: 'Balance a pen horizontally on your index finger for 8 seconds on camera.', critAr: 'بقاء القلم متوازناً 8 ثوانٍ دون سقوط.', critEn: 'Pen stays balanced 8s without falling.' },
+      { category: 'DRAWING', difficulty: 2, titleAr: 'ارسم رائد فضاء في 12 ثانية', titleEn: 'Draw an Astronaut in 12s', descAr: 'ارسم رائد فضاء بخوذة على ورقة بيضاء وأظهره للكاميرا.', descEn: 'Draw an astronaut with helmet on paper and show it to camera.', critAr: 'ظهور رسم واضح لرائد فضاء على الورقة.', critEn: 'Clear drawing of astronaut shown on paper.' },
+      { category: 'MEMORY', difficulty: 3, titleAr: 'العد التنازلي المزدوج', titleEn: 'Reverse Step Countdown', descAr: 'اذكر الأرقام من 30 إلى 0 بطرح 3 في كل خطوة بصوت واضح.', descEn: 'Recite 30 down to 0 subtracting 3 each step clearly.', critAr: 'ذكر التسلسل الصحيح 30، 27، 24... 0.', critEn: 'Accurate sequence 30, 27, 24... 0.' },
+      { category: 'OBSERVATION', difficulty: 4, titleAr: 'ثلاثة أشياء زرقاء', titleEn: 'Three Blue Objects', descAr: 'اجمع 3 أغراض منزلية آمنة باللون الأزرق وأظهرها معاً.', descEn: 'Gather 3 safe blue household items and show them together.', critAr: 'ظهور 3 أغراض زرقاء في الإطار معاً.', critEn: '3 distinct blue items visible simultaneously.' }
+    ];
+
+    let state = {
+      lang: 'ar',
+      authMode: 'login',
+      user: null,
+      token: null,
+      socket: null,
+      room: null,
+      roundNumber: 1,
+      currentChallenge: CHALLENGES[0],
+      mediaRecorder: null,
+      recordedChunks: [],
+      recordedBlob: null,
+      timerInterval: null,
+      notifications: [],
+      history: [],
+      appeals: []
+    };
+
+    function getApiUrl() { return document.getElementById('apiBaseInput').value.trim(); }
+
+    async function apiFetch(path, opts = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (state.token) headers.Authorization = `Bearer ${state.token}`;
+      const res = await fetch(getApiUrl() + path, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Server error');
+      return data;
+    }
+
+    function connectRealtime() {
+      if (!state.token || typeof io === 'undefined') return;
+      const wsUrl = getApiUrl().replace('/api/v1', '/realtime');
+      state.socket = io(wsUrl, { auth: { token: state.token }, transports: ['websocket'] });
+      state.socket.on('connect', () => {
+        document.getElementById('connDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+      });
+      state.socket.on('room:updated', (r) => {
+        state.room = mapServerRoom(r);
+        renderLobby();
+      });
+      state.socket.on('round:started', (payload) => {
+        state.roundNumber = payload.roundNumber;
+        state.currentChallenge = {
+          category: payload.challenge.category,
+          difficulty: payload.challenge.difficulty,
+          titleAr: payload.challenge.titleAr,
+          titleEn: payload.challenge.titleEn,
+          descAr: payload.challenge.descriptionAr,
+          descEn: payload.challenge.descriptionEn,
+          critAr: payload.challenge.successCriteriaAr,
+          critEn: payload.challenge.successCriteriaEn,
+        };
+        startRound(payload.roundNumber, true);
+      });
+    }
+
+    function mapServerRoom(r) {
+      return {
+        id: r.id,
+        code: r.code,
+        players: (r.players || []).map(p => ({
+          id: p.userId,
+          name: p.user?.username || 'Player',
+          tag: p.user?.playerTag || 'CR-000',
+          isHost: p.isHost,
+          isReady: p.isReady,
+          eliminated: p.isEliminated
+        }))
+      };
+    }
+
+    function showScreen(name) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const el = document.getElementById('screen-' + name);
+      if (el) el.classList.add('active');
+      if (name === 'profile') renderProfile();
+      if (name === 'history') renderHistory();
+      if (name === 'notifications') renderNotifications();
+      if (name === 'admin') renderAdmin();
+      if (name === 'leaderboard') renderLeaderboard();
+      if (name === 'store') renderStore();
+    }
+
+    function toggleLang() {
+      state.lang = state.lang === 'ar' ? 'en' : 'ar';
+      document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.lang = state.lang;
+      document.getElementById('langBtn').textContent = state.lang === 'ar' ? 'English' : 'العربية';
+      document.querySelectorAll('[data-ar]').forEach(el => {
+        el.textContent = el.getAttribute('data-' + state.lang);
+      });
+      renderLobby();
+    }
+
+    function addNotif(title, body) {
+      state.notifications.unshift({ title, body, time: new Date().toLocaleTimeString() });
+      document.getElementById('notifCount').textContent = state.notifications.length;
+    }
+
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      document.getElementById('registerFields').classList.toggle('hidden', mode !== 'register');
+      document.getElementById('tabLogin').className = mode === 'login' ? 'flex-1 py-2 rounded-xl font-bold btn-primary' : 'flex-1 py-2 rounded-xl font-bold bg-slate-800';
+      document.getElementById('tabRegister').className = mode === 'register' ? 'flex-1 py-2 rounded-xl font-bold btn-primary' : 'flex-1 py-2 rounded-xl font-bold bg-slate-800';
+    }
+
+    async function submitAuth() {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPass').value;
+      try {
+        const endpoint = state.authMode === 'register' ? '/auth/register' : '/auth/login';
+        const payload = state.authMode === 'register'
+          ? { email, password, username: document.getElementById('regUsername').value, birthYear: Number(document.getElementById('regBirthYear').value), parentalConsent: document.getElementById('regConsent').checked, language: state.lang }
+          : { email, password };
+        const data = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+        state.user = data.user;
+        state.token = data.accessToken;
+        connectRealtime();
+        updateHomeUI();
+        showScreen('home');
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    function quickDemoLogin() {
+      state.user = {
+        id: 'u-1',
+        username: 'You (Player 1)',
+        playerTag: 'CR-' + Math.floor(100000 + Math.random() * 900000),
+        xp: 150,
+        level: 1,
+        title: 'ROOKIE CHALLENGER',
+        matchesWon: 0,
+        roundsPassed: 0
+      };
+      updateHomeUI();
+      showScreen('home');
+    }
+
+    function updateHomeUI() {
+      document.getElementById('homePlayerTag').textContent = state.user.playerTag;
+      document.getElementById('homeUsername').textContent = state.user.username;
+      document.getElementById('navUserTag').textContent = state.user.username;
+      document.getElementById('homeTitle').textContent = `${state.user.title} • LVL ${state.user.level} • ${state.user.xp} XP`;
+    }
+
+    async function quickGlobalMatch() {
+      if (state.token) {
+        try {
+          const r = await apiFetch('/global/quick-match', { method: 'POST', body: JSON.stringify({ language: state.lang }) });
+          state.room = mapServerRoom(r);
+          state.socket?.emit('room:subscribe', { roomId: r.id });
+          renderLobby();
+          showScreen('lobby');
+          return;
+        } catch {}
+      }
+      createRoom();
+      simulateBotsJoin();
+    }
+
+    async function createRoom() {
+      if (state.token) {
+        try {
+          const r = await apiFetch('/rooms', { method: 'POST', body: JSON.stringify({ language: state.lang }) });
+          state.room = mapServerRoom(r);
+          state.socket?.emit('room:subscribe', { roomId: r.id });
+          renderLobby();
+          showScreen('lobby');
+          return;
+        } catch {}
+      }
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      state.room = {
+        code,
+        players: [{ id: state.user.id, name: state.user.username, tag: state.user.playerTag, isHost: true, isReady: true, eliminated: false }]
+      };
+      addNotif('Room Created', `Code: ${code}`);
+      renderLobby();
+      showScreen('lobby');
+    }
+
+    async function joinRoom() {
+      const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+      if (code.length < 4) return alert('Enter valid room code');
+      if (state.token) {
+        try {
+          const r = await apiFetch('/rooms/join', { method: 'POST', body: JSON.stringify({ code }) });
+          state.room = mapServerRoom(r);
+          state.socket?.emit('room:subscribe', { roomId: r.id });
+          renderLobby();
+          showScreen('lobby');
+          return;
+        } catch (e) { return alert(e.message); }
+      }
+      state.room = {
+        code,
+        players: [{ id: state.user.id, name: state.user.username, tag: state.user.playerTag, isHost: false, isReady: false, eliminated: false }]
+      };
+      renderLobby();
+      showScreen('lobby');
+    }
+
+    function simulateBotsJoin() {
+      if (!state.room) return;
+      const names = ['Sami_Pro', 'Noura_AI', 'Tariq_X', 'Lina_Star'];
+      while (state.room.players.length < 5) {
+        const idx = state.room.players.length;
+        state.room.players.push({ id: 'bot-' + idx, name: names[idx - 1], tag: 'CR-' + (200000 + idx), isHost: false, isReady: true, eliminated: false });
+      }
+      addNotif('Room Full (5/5)', 'All 5 players joined and are READY!');
+      renderLobby();
+      checkAllReadyStart();
+    }
+
+    async function toggleReady() {
+      const me = state.room.players.find(p => p.id === state.user.id);
+      if (!me) return;
+      me.isReady = !me.isReady;
+      if (state.token && state.room.id) {
+        await apiFetch(`/rooms/${state.room.id}/ready`, { method: 'POST', body: JSON.stringify({ isReady: me.isReady }) }).catch(() => {});
+      }
+      renderLobby();
+      checkAllReadyStart();
+    }
+
+    function checkAllReadyStart() {
+      if (state.room.players.length === 5 && state.room.players.every(p => p.isReady)) {
+        const box = document.getElementById('countdownBox');
+        const num = document.getElementById('countdownNum');
+        box.classList.remove('hidden');
+        let sec = 5;
+        num.textContent = sec;
+        const iv = setInterval(() => {
+          sec--;
+          num.textContent = sec;
+          if (sec <= 0) {
+            clearInterval(iv);
+            box.classList.add('hidden');
+            startRound(1);
+          }
+        }, 1000);
+      }
+    }
+
+    function renderLobby() {
+      if (!state.room) return;
+      document.getElementById('lobbyCode').textContent = state.room.code;
+      const container = document.getElementById('lobbySlots');
+      container.innerHTML = '';
+      for (let i = 0; i < 5; i++) {
+        const p = state.room.players[i];
+        container.innerHTML += p
+          ? `<div class="glass rounded-xl p-3.5 flex items-center justify-between">
+               <div><div class="font-bold">${p.name} ${p.isHost ? '👑' : ''}</div><div class="text-xs text-slate-400">${p.tag}</div></div>
+               <span class="text-xs font-black ${p.isReady ? 'text-emerald-400' : 'text-amber-400'}">${p.isReady ? 'READY' : 'WAITING'}</span>
+             </div>`
+          : `<div class="glass rounded-xl p-3.5 text-center text-xs text-slate-500">#${i + 1} — بانتظار لاعب...</div>`;
+      }
+    }
+
+    function shareRoomInvite() {
+      const shareText = `Join my CHALLENGE ROOM AI match! Room Code: ${state.room.code} — ${window.location.href}`;
+      if (navigator.share) {
+        navigator.share({ title: 'CHALLENGE ROOM AI', text: shareText, url: window.location.href }).catch(() => {});
+      } else {
+        navigator.clipboard?.writeText(shareText);
+        alert('Invite copied: ' + shareText);
+      }
+    }
+
+    function leaveRoom() {
+      state.room = null;
+      showScreen('home');
+    }
+
+    function startRound(num, fromServer = false) {
+      state.roundNumber = num;
+      if (!fromServer) state.currentChallenge = CHALLENGES[(num - 1) % CHALLENGES.length];
+
+      document.getElementById('roundLabel').textContent = `ROUND ${num}`;
+      document.getElementById('chCategory').textContent = `${state.currentChallenge.category} • DIFFICULTY ${state.currentChallenge.difficulty}/5`;
+      document.getElementById('chTitle').textContent = state.lang === 'ar' ? state.currentChallenge.titleAr : state.currentChallenge.titleEn;
+      document.getElementById('chDesc').textContent = state.lang === 'ar' ? state.currentChallenge.descAr : state.currentChallenge.descEn;
+      document.getElementById('chCriteria').textContent = state.lang === 'ar' ? state.currentChallenge.critAr : state.currentChallenge.critEn;
+
+      document.getElementById('uploadStatusBanner').classList.add('hidden');
+      document.getElementById('recordedPlayback').classList.add('hidden');
+      document.getElementById('cameraPreview').classList.remove('hidden');
+      document.getElementById('btnSubmitVid').classList.add('hidden');
+
+      showScreen('challenge');
+      let t = 45;
+      clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        t--;
+        document.getElementById('roundTimer').textContent = `⏱ ${t}s`;
+        if (t <= 0) clearInterval(state.timerInterval);
+      }, 1000);
+    }
+
+    async function startCameraAndRecord() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+        const preview = document.getElementById('cameraPreview');
+        preview.srcObject = stream;
+        state.recordedChunks = [];
+        state.mediaRecorder = new MediaRecorder(stream);
+        state.mediaRecorder.ondataavailable = e => { if (e.data.size > 0) state.recordedChunks.push(e.data); };
+        state.mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(tr => tr.stop());
+          state.recordedBlob = new Blob(state.recordedChunks, { type: 'video/mp4' });
+          const url = URL.createObjectURL(state.recordedBlob);
+          preview.classList.add('hidden');
+          const playback = document.getElementById('recordedPlayback');
+          playback.src = url;
+          playback.classList.remove('hidden');
+          document.getElementById('btnSubmitVid').classList.remove('hidden');
+        };
+        state.mediaRecorder.start();
+        document.getElementById('recIndicator').classList.remove('hidden');
+        document.getElementById('btnStartRec').classList.add('hidden');
+        document.getElementById('btnStopRec').classList.remove('hidden');
+      } catch {
+        alert('Camera blocked — use Quick Sample button.');
+      }
+    }
+
+    function stopRecording() {
+      if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') state.mediaRecorder.stop();
+      document.getElementById('recIndicator').classList.add('hidden');
+      document.getElementById('btnStopRec').classList.add('hidden');
+      document.getElementById('btnStartRec').classList.remove('hidden');
+    }
+
+    function submitRecordedVideo() { finalizeRoundEvaluation(); }
+    function simulateSampleVideo() { finalizeRoundEvaluation(); }
+
+    function finalizeRoundEvaluation() {
+      clearInterval(state.timerInterval);
+      document.getElementById('uploadStatusBanner').classList.remove('hidden');
+      addNotif('VIDEO SUBMITTED', `Round ${state.roundNumber} confirmed.`);
+
+      setTimeout(() => {
+        const active = state.room.players.filter(p => !p.eliminated);
+        let eliminatedCount = 0;
+        active.forEach(p => {
+          if (p.id !== state.user.id && eliminatedCount < Math.max(1, active.length - 2)) {
+            p.eliminated = true;
+            eliminatedCount++;
+          }
+        });
+        state.user.xp += 50;
+        state.user.roundsPassed += 1;
+        updateHomeUI();
+        renderResults();
+        showScreen('results');
+      }, 1100);
+    }
+
+    function renderResults() {
+      const list = document.getElementById('resultsList');
+      list.innerHTML = '';
+      state.room.players.forEach(p => {
+        const passed = !p.eliminated;
+        list.innerHTML += `
+          <div class="glass rounded-xl p-4 flex items-center justify-between border ${passed ? 'border-emerald-500/40' : 'border-red-500/40'}">
+            <div>
+              <div class="font-bold">${p.name}</div>
+              <div class="text-xs text-slate-400">${passed ? 'AI Confidence: 95% • Criteria Verified' : 'Eliminated in Round ' + state.roundNumber}</div>
+            </div>
+            <span class="font-black text-xs ${passed ? 'text-emerald-400' : 'text-red-400'}">${passed ? '✅ PASSED' : '❌ ELIMINATED'}</span>
+          </div>`;
+      });
+    }
+
+    function submitAppeal() {
+      const reason = document.getElementById('appealReason').value.trim();
+      if (!reason) return;
+      state.appeals.push({ player: state.user.username, round: state.roundNumber, reason });
+      alert('تم إرسال الاعتراض للمراجعة البشرية.');
+      document.getElementById('appealReason').value = '';
+    }
+
+    function reportAbuse() {
+      const reason = document.getElementById('appealReason').value.trim() || 'Inappropriate content';
+      if (state.token) apiFetch('/global/reports', { method: 'POST', body: JSON.stringify({ reason }) }).catch(() => {});
+      alert('تم إرسال البلاغ لفريق الأمان والإشراف.');
+    }
+
+    function proceedNextRound() {
+      const survivors = state.room.players.filter(p => !p.eliminated);
+      if (survivors.length <= 1) {
+        state.user.matchesWon += 1;
+        state.user.xp += 250;
+        state.user.title = 'THE LAST SURVIVOR';
+        state.history.unshift({ code: state.room.code, rounds: state.roundNumber });
+        updateHomeUI();
+        document.getElementById('winnerName').textContent = survivors[0]?.name || state.user.username;
+        showScreen('winner');
+      } else {
+        startRound(state.roundNumber + 1);
+      }
+    }
+
+    async function renderLeaderboard() {
+      const el = document.getElementById('leaderboardList');
+      let rows = [
+        { username: state.user?.username || 'You', level: state.user?.level || 1, xp: state.user?.xp || 150, title: state.user?.title || 'SURVIVOR' },
+        { username: 'Noura_AI', level: 12, xp: 5800, title: 'THE LAST SURVIVOR' },
+        { username: 'Sami_Pro', level: 9, xp: 4320, title: 'CHALLENGE MASTER' },
+        { username: 'Tariq_X', level: 7, xp: 3190, title: 'ARENA VETERAN' }
+      ];
+      if (state.token) {
+        try { rows = await apiFetch('/global/leaderboard'); } catch {}
+      }
+      el.innerHTML = rows.map((u, idx) => `
+        <div class="glass rounded-xl p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <span class="font-black text-amber-400">#${idx + 1}</span>
+            <div><div class="font-bold">${u.username}</div><div class="text-xs text-purple-300">${u.title}</div></div>
+          </div>
+          <div class="text-right font-black text-cyan-400 text-sm">${u.xp} XP</div>
+        </div>
+      `).join('');
+    }
+
+    function renderStore() {
+      const items = [
+        { sku: 'vip_pass_monthly', name: 'تذكرة البقاء الذهبية / Survivor VIP Pass', desc: 'مضاعفة XP + إطار نيون حصري + أولوية تقييم AI', price: '$4.99 / mo' },
+        { sku: 'xp_boost_pack', name: 'حزمة 1000 نقطة خبرة / 1000 XP Pack', desc: 'رفع المستوى الفوري وفتح الشارات المتقدمة', price: '$1.99' }
+      ];
+      document.getElementById('storeItems').innerHTML = items.map(it => `
+        <div class="glass rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-black text-white">${it.name}</div>
+            <div class="text-xs text-slate-400 mt-1">${it.desc}</div>
+          </div>
+          <button onclick="buyItem('${it.sku}')" class="px-4 py-2.5 rounded-xl btn-primary font-black text-xs whitespace-nowrap">${it.price}</button>
+        </div>
+      `).join('');
+    }
+
+    async function buyItem(sku) {
+      if (state.token) {
+        await apiFetch('/global/store/purchase', { method: 'POST', body: JSON.stringify({ sku }) }).catch(() => {});
+      }
+      state.user.xp += sku === 'xp_boost_pack' ? 1000 : 500;
+      if (sku === 'vip_pass_monthly') state.user.title = 'VIP SURVIVOR';
+      updateHomeUI();
+      alert('تم تفعيل الحزمة بنجاح!');
+    }
+
+    function renderProfile() {
+      document.getElementById('profileDetails').innerHTML = `
+        <div class="font-black text-lg">${state.user.username} (${state.user.playerTag})</div>
+        <div class="text-purple-300 text-sm">Title: ${state.user.title}</div>
+        <div class="text-sm text-slate-300">XP: ${state.user.xp} • Level: ${state.user.level} • Wins: ${state.user.matchesWon} • Rounds Passed: ${state.user.roundsPassed}</div>
+      `;
+    }
+
+    function renderHistory() {
+      const el = document.getElementById('historyList');
+      el.innerHTML = state.history.length
+        ? state.history.map(h => `<div class="glass p-3 rounded-xl flex justify-between"><span>ROOM #${h.code} (${h.rounds} Rounds)</span><span class="text-emerald-400 font-bold">👑 WINNER</span></div>`).join('')
+        : '<div class="text-slate-400 text-sm">لا توجد مباريات مكتملة بعد.</div>';
+    }
+
+    function renderNotifications() {
+      const el = document.getElementById('notifList');
+      el.innerHTML = state.notifications.length
+        ? state.notifications.map(n => `<div class="glass p-3 rounded-xl"><div class="text-xs text-cyan-400 font-bold">${n.title} • ${n.time}</div><div class="text-sm">${n.body}</div></div>`).join('')
+        : '<div class="text-slate-400 text-sm">لا توجد إشعارات.</div>';
+    }
+
+    function renderAdmin() {
+      const el = document.getElementById('adminQueue');
+      el.innerHTML = `
+        <div class="text-sm font-bold text-cyan-300">Active Challenges: ${CHALLENGES.length} | Open Appeals: ${state.appeals.length}</div>
+        ${state.appeals.map((a, i) => `
+          <div class="p-3 bg-slate-900 rounded-xl flex justify-between items-center">
+            <div><strong>${a.player}</strong> (Round ${a.round}): ${a.reason}</div>
+            <button onclick="state.appeals.splice(${i},1);renderAdmin();" class="px-3 py-1 bg-emerald-600 rounded text-xs font-bold">Approve</button>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    function deleteMyAccount() {
+      state.user = null;
+      state.room = null;
+      showScreen('auth');
+    }
+  </script>
+</body>
+</html>

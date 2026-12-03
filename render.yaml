@@ -1,0 +1,29 @@
+
+git reset --soft HEAD~1 && rm -f .env backend/.env && sed -i '/GEMINI_API_KEY/,+1d; /DATABASE_URL/,+1d; /REDIS_URL/,+1d; /S3_ACCESS_KEY/,+1d; /S3_SECRET_KEY/,+1d' render.yaml && git add . && git commit -m "Clean deploy" && git push
+
+git reset --soft HEAD~1 && rm -f .env backend/.env && git checkout -- render.yaml 2>/dev/null || cat << 'EOF' > render.yaml
+services:
+- type: web
+name: challenge-room-ai-api
+env: docker
+dockerfilePath: ./Dockerfile
+plan: free
+envVars:
+  - key: NODE_ENV
+    value: production
+  - key: PORT
+    value: 4000
+  - key: GEMINI_MODEL
+    value: "gemini-2.5-pro"
+  - key: S3_BUCKET
+    value: "challenge-room-videos"
+  - key: S3_REGION
+    value: "eu-west-1"
+  - key: S3_ENDPOINT
+    value: "https://sifeaqwzgndukpmykfg.storage.supabase.co/storage/v1/s3"
+  - key: CORS_ORIGINS
+    value: "*"
+- type: web
+name: challenge-room-ai-web
+env: static
+staticPublishPath: ./web

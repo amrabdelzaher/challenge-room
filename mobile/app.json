@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "CHALLENGE ROOM AI",
+    "slug": "challenge-room-ai",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "scheme": "challengeroom",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow CHALLENGE ROOM AI to record challenge videos.",
+          "microphonePermission": "Allow CHALLENGE ROOM AI to record audio during challenges."
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.challengeroom.ai"
+    },
+    "android": {
+      "package": "com.challengeroom.ai",
+      "permissions": ["CAMERA", "RECORD_AUDIO"]
+    }
+  }
+}

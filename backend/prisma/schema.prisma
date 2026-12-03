@@ -1,0 +1,343 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PLAYER
+  MODERATOR
+  ADMIN
+}
+
+enum RoomStatus {
+  WAITING
+  READY
+  STARTING
+  IN_PROGRESS
+  ROUND_COMPLETED
+  FINISHED
+  CANCELLED
+}
+
+enum PlayerRoundStatus {
+  PENDING
+  SUBMITTED
+  UNDER_REVIEW
+  PASSED
+  FAILED
+  NOT_SUBMITTED
+  ELIMINATED
+}
+
+enum ChallengeCategory {
+  FOCUS
+  MEMORY
+  THINKING
+  COMEDY_ACTING
+  DRAWING
+  SAFE_MANUAL_SKILLS
+  VOCAL_EXPRESSION
+  GENERAL_KNOWLEDGE
+  CREATIVITY
+  OBSERVATION
+  SOUND_IMITATION
+  SAFE_MOVEMENT
+}
+
+enum AppealStatus {
+  OPEN
+  UPHELD_PASSED
+  REJECTED_FAILED
+  ESCALATED_ADMIN
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  playerTag           String   @unique
+  email               String   @unique
+  username            String   @unique
+  passwordHash        String
+  avatarUrl           String   @default("https://api.dicebear.com/9.x/bottts-neutral/png?seed=player")
+  role                UserRole @default(PLAYER)
+  language            String   @default("ar")
+  birthYear           Int
+  parentalConsent     Boolean  @default(false)
+  isSuspended         Boolean  @default(false)
+  xp                  Int      @default(0)
+  level               Int      @default(1)
+  title               String   @default("ROOKIE CHALLENGER")
+  matchesPlayed       Int      @default(0)
+  matchesWon          Int      @default(0)
+  roundsPassed        Int      @default(0)
+  totalParticipations Int      @default(0)
+  allowRoomPeerView   Boolean  @default(true)
+  soundEffectsEnabled Boolean  @default(true)
+  fcmToken            String?
+  refreshTokenHash    String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  deletedAt           DateTime?
+
+  hostedRooms         Room[]            @relation("RoomHost")
+  roomMemberships     RoomPlayer[]
+  wonMatches          Match[]           @relation("MatchWinner")
+  submissions         Submission[]
+  eliminations        Elimination[]
+  achievements        UserAchievement[]
+  notifications       Notification[]
+  reportsFiled        Report[]          @relation("Reporter")
+  reportsReceived     Report[]          @relation("ReportedUser")
+  appeals             Appeal[]
+  auditLogs           AuditLog[]
+
+  @@index([playerTag])
+  @@index([email])
+}
+
+model Room {
+  id           String       @id @default(uuid())
+  code         String       @unique
+  inviteToken  String       @unique @default(uuid())
+  hostId       String
+  host         User         @relation("RoomHost", fields: [hostId], references: [id])
+  status       RoomStatus   @default(WAITING)
+  maxPlayers   Int          @default(5)
+  isPrivate    Boolean      @default(true)
+  language     String       @default("ar")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  players      RoomPlayer[]
+  match        Match?
+
+  @@index([code])
+  @@index([status])
+}
+
+model RoomPlayer {
+  id                String   @id @default(uuid())
+  roomId            String
+  room              Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seatNumber        Int
+  isHost            Boolean  @default(false)
+  isReady           Boolean  @default(false)
+  isConnected       Boolean  @default(true)
+  isEliminated      Boolean  @default(false)
+  eliminatedAtRound Int?
+  lastHeartbeat     DateTime @default(now())
+  joinedAt          DateTime @default(now())
+
+  @@unique([roomId, userId])
+  @@unique([roomId, seatNumber])
+  @@index([roomId, isConnected])
+}
+
+model Match {
+  id           String        @id @default(uuid())
+  roomId       String        @unique
+  room         Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  status       RoomStatus    @default(IN_PROGRESS)
+  currentRound Int           @default(1)
+  winnerId     String?
+  winner       User?         @relation("MatchWinner", fields: [winnerId], references: [id])
+  startedAt    DateTime      @default(now())
+  endedAt      DateTime?
+
+  rounds       Round[]
+  eliminations Elimination[]
+
+  @@index([status])
+}
+
+model Challenge {
+  id                 String            @id @default(uuid())
+  category           ChallengeCategory
+  difficulty         Int               @default(1)
+  titleAr            String
+  titleEn            String
+  descriptionAr      String
+  descriptionEn      String
+  instructionsAr     String
+  instructionsEn     String
+  successCriteriaAr  String
+  successCriteriaEn  String
+  evaluationRubric   Json
+  executionSeconds   Int               @default(45)
+  recordingSeconds   Int               @default(15)
+  illustrationUrl    String?
+  requiresHumanCheck Boolean           @default(false)
+  isActive           Boolean           @default(true)
+  isAiGenerated      Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+
+  rounds             Round[]
+  reports            Report[]
+
+  @@index([category, difficulty, isActive])
+}
+
+model Round {
+  id                 String        @id @default(uuid())
+  matchId            String
+  match              Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  roundNumber        Int
+  isRescueRound      Boolean       @default(false)
+  challengeId        String
+  challenge          Challenge     @relation(fields: [challengeId], references: [id])
+  activePlayersCount Int
+  startsAt           DateTime
+  deadlineAt         DateTime
+  completedAt        DateTime?
+
+  submissions        Submission[]
+  eliminations       Elimination[]
+
+  @@unique([matchId, roundNumber])
+  @@index([deadlineAt])
+}
+
+model Submission {
+  id              String            @id @default(uuid())
+  idempotencyKey  String            @unique
+  roundId         String
+  round           Round             @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storageKey      String
+  durationSeconds Float
+  fileSizeBytes   Int
+  mimeType        String            @default("video/mp4")
+  checksumSha256  String
+  serverVerified  Boolean           @default(false)
+  status          PlayerRoundStatus @default(PENDING)
+  retainUntil     DateTime
+  submittedAt     DateTime          @default(now())
+
+  evaluation      Evaluation?
+  appeal          Appeal?
+  reports         Report[]
+
+  @@unique([roundId, userId])
+  @@index([retainUntil])
+}
+
+model Evaluation {
+  id                String            @id @default(uuid())
+  submissionId      String            @unique
+  submission        Submission        @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  verdict           PlayerRoundStatus
+  confidenceScore   Float
+  reasonAr          String
+  reasonEn          String
+  detectedSignals   Json
+  evaluatedByAi     Boolean           @default(true)
+  reviewedByHumanId String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+}
+
+model Elimination {
+  id         String   @id @default(uuid())
+  matchId    String
+  match      Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  roundId    String
+  round      Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reasonCode String
+  reasonAr   String
+  reasonEn   String
+  createdAt  DateTime @default(now())
+
+  @@unique([roundId, userId])
+}
+
+model Achievement {
+  id            String            @id @default(uuid())
+  code          String            @unique
+  nameAr        String
+  nameEn        String
+  descriptionAr String
+  descriptionEn String
+  xpReward      Int               @default(100)
+  icon          String
+
+  users         UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  unlockedAt    DateTime    @default(now())
+
+  @@unique([userId, achievementId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  titleAr   String
+  titleEn   String
+  bodyAr    String
+  bodyEn    String
+  payload   Json?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model Report {
+  id             String      @id @default(uuid())
+  reporterId     String
+  reporter       User        @relation("Reporter", fields: [reporterId], references: [id])
+  reportedUserId String?
+  reportedUser   User?       @relation("ReportedUser", fields: [reportedUserId], references: [id])
+  challengeId    String?
+  challenge      Challenge?  @relation(fields: [challengeId], references: [id])
+  submissionId   String?
+  submission     Submission? @relation(fields: [submissionId], references: [id])
+  reason         String
+  details        String?
+  status         String      @default("PENDING")
+  createdAt      DateTime    @default(now())
+}
+
+model Appeal {
+  id           String       @id @default(uuid())
+  submissionId String       @unique
+  submission   Submission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User         @relation(fields: [userId], references: [id])
+  statement    String
+  status       AppealStatus @default(OPEN)
+  resolverNote String?
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
